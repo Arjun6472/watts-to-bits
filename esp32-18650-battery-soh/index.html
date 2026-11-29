@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart 18650 Battery SOH & Telemetry Dashboard</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-alt: #0b1220;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --good: #22c55e;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 20px;
+    }
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 20px;
+    }
+    header h1 {
+      font-size: 1.4rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    header p {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(34, 197, 94, 0.14);
+      color: var(--good);
+      border: 1px solid rgba(34, 197, 94, 0.35);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--good);
+      animation: pulse 1.6s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+    .controls-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 12px 16px;
+      border-radius: 12px;
+      margin-bottom: 20px;
+    }
+    .controls-label {
+      font-size: 0.85rem;
+      color: var(--muted);
+      font-weight: 600;
+      margin-right: 4px;
+    }
+    button {
+      background: var(--panel-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    button:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    button.active {
+      background: var(--accent);
+      color: #0f172a;
+      border-color: var(--accent);
+    }
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .card-title {
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+    .metric {
+      font-size: 2rem;
+      font-weight: 700;
+    }
+    .subtext {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    .slider-row {
+      margin-bottom: 14px;
+    }
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.9rem;
+      margin-bottom: 4px;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+    .progress-wrap {
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      height: 12px;
+      overflow: hidden;
+      margin: 10px 0;
+    }
+    .progress-bar {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, var(--accent), var(--good));
+      transition: width 0.3s ease;
+    }
+    canvas {
+      width: 100%;
+      height: 190px;
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      display: block;
+      margin-top: 10px;
+    }
+    .formula-box {
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.82rem;
+      color: #cbd5e1;
+      margin-top: 10px;
+      overflow-x: auto;
+    }
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.82rem;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Smart 18650 Battery SOH & Telemetry Dashboard</h1>
+        <p>ESP32-WROOM-32 + INA219 Shunt Sensor + TP4056 | Embedded Ridge & Impedance SOH Estimator</p>
+      </div>
+      <div class="badge"><span class="dot"></span><span id="connStatus">ESP32 Telemetry Active</span></div>
+    </header>
+
+    <div class="controls-bar">
+      <span class="controls-label">Cell Preset:</span>
+      <button id="btnCell1" class="active" onclick="selectPreset(1)">Cell #1: Healthy (4.20V)</button>
+      <button id="btnCell2" onclick="selectPreset(2)">Cell #2: Moderate Wear (3.76V)</button>
+      <button id="btnCell3" onclick="selectPreset(3)">Cell #3: Aged / High Sag (3.54V)</button>
+      <span class="controls-label" style="margin-left:auto;">Mode:</span>
+      <button id="btnMode" onclick="toggleChargeMode()">Discharging (Idle Load)</button>
+      <button onclick="runDiagnosticScan()">Run 5s SOH Scan</button>
+    </div>
+
+    <div class="grid-4">
+      <div class="card">
+        <div class="card-title">Terminal Voltage (INA219)</div>
+        <div class="metric" id="valVoltage">4.200 V</div>
+        <div class="subtext" id="subVoltage">Nominal 3.7V Li-Ion 18650</div>
+      </div>
+      <div class="card">
+        <div class="card-title">Shunt Current</div>
+        <div class="metric" id="valCurrent">-45 mA</div>
+        <div class="subtext" id="subCurrent">Discharge / Idle Draw</div>
+      </div>
+      <div class="card">
+        <div class="card-title">Est. Internal Impedance</div>
+        <div class="metric" id="valImpedance">34.0 m&Omega;</div>
+        <div class="subtext">Physics sag proxy from V &amp; I</div>
+      </div>
+      <div class="card">
+        <div class="card-title">Predicted State of Health</div>
+        <div class="metric" id="valSoh" style="color: var(--good);">100.0 %</div>
+        <div class="subtext" id="subSoh">Status: Healthy Cell</div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">Live Sensor &amp; Operating Point Controls</div>
+        <div class="slider-row">
+          <div class="slider-header"><span>Bus Voltage (V)</span><strong id="lblV">4.200 V</strong></div>
+          <input type="range" id="sliderV" min="2.90" max="4.20" step="0.01" value="4.20" oninput="onManualInput()" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-header"><span>Current (A) [-Discharge / +Charge]</span><strong id="lblI">-0.045 A</strong></div>
+          <input type="range" id="sliderI" min="-2.00" max="1.20" step="0.005" value="-0.045" oninput="onManualInput()" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-header"><span>Cell Temperature (&deg;C) [Default Fallback]</span><strong id="lblT">32.0 &deg;C</strong></div>
+          <input type="range" id="sliderT" min="22.0" max="52.0" step="0.5" value="32.0" oninput="onManualInput()" />
+        </div>
+        <div class="formula-box" id="modelBreakdown">
+          Ridge SOH = clamp(12.1199*V + 0.3389*I - 2.2513*T + 120.4972, 0, 100)
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">State of Charge (SOC) &amp; Diagnostic Pipeline</div>
+        <div style="display:flex; justify-content:space-between; align-items:baseline;">
+          <span style="font-size:1.5rem; font-weight:700;" id="valSoc">98.5 %</span>
+          <span style="font-size:0.85rem; color:var(--muted);" id="scanStatus">Inference Ready</span>
+        </div>
+        <div class="progress-wrap">
+          <div class="progress-bar" id="socBar" style="width:98.5%;"></div>
+        </div>
+        <canvas id="telemetryChart" width="480" height="190"></canvas>
+      </div>
+    </div>
+
+    <footer>
+      ESP32-WROOM-32 + INA219 + TP4056 Smart Battery Monitor | Open-Source Edge ML Prototype
+    </footer>
+  </div>
+
+  <script>
+    // Weights matching esp32_18650_soh_monitor.ino
+    const W_V = 12.119866085393713;
+    const W_C = 0.33894375902568463;
+    const W_T = -2.2512522102915837;
+    const BIAS_B = 120.49719210017504;
+
+    let isCharging = false;
+    let soc = 98.5;
+    let historyV = [];
+    let historySoh = [];
+
+    function clamp(val, min, max) {
+      return Math.min(Math.max(val, min), max);
+    }
+
+    function computeImpedance(v, i) {
+      return clamp(((4.20 - v) / (Math.abs(i) + 0.25)) * 180.0, 25.0, 180.0);
+    }
+
+    function predictRidgeSoh(v, i, t) {
+      const raw = (W_V * v) + (W_C * i) + (W_T * t) + BIAS_B;
+      return clamp(raw, 0.0, 100.0);
+    }
+
+    function updateDashboard() {
+      const v = parseFloat(document.getElementById("sliderV").value);
+      const i = parseFloat(document.getElementById("sliderI").value);
+      const t = parseFloat(document.getElementById("sliderT").value);
+
+      document.getElementById("lblV").textContent = v.toFixed(3) + " V";
+      document.getElementById("lblI").textContent = i.toFixed(3) + " A";
+      document.getElementById("lblT").textContent = t.toFixed(1) + " °C";
+
+      const imp = computeImpedance(v, i);
+      const soh = predictRidgeSoh(v, i, t);
+
+      document.getElementById("valVoltage").textContent = v.toFixed(3) + " V";
+      document.getElementById("valCurrent").textContent = Math.round(i * 1000) + " mA";
+      document.getElementById("subCurrent").textContent = i >= 0 ? "TP4056 Charging Current" : "Discharge / Load Draw";
+      document.getElementById("valImpedance").textContent = imp.toFixed(1) + " mΩ";
+
+      const sohEl = document.getElementById("valSoh");
+      const subSohEl = document.getElementById("subSoh");
+      sohEl.textContent = soh.toFixed(1) + " %";
+
+      if (soh >= 85) {
+        sohEl.style.color = "var(--good)";
+        subSohEl.textContent = "Status: Healthy Cell";
+      } else if (soh >= 70) {
+        sohEl.style.color = "var(--warn)";
+        subSohEl.textContent = "Status: Moderate Wear";
+      } else {
+        sohEl.style.color = "var(--bad)";
+        subSohEl.textContent = "Status: Aged / High Impedance";
+      }
+
+      document.getElementById("valSoc").textContent = soc.toFixed(1) + " %";
+      document.getElementById("socBar").style.width = soc.toFixed(1) + "%";
+
+      historyV.push(v);
+      historySoh.push(soh);
+      if (historyV.length > 36) {
+        historyV.shift();
+        historySoh.shift();
+      }
+      drawChart();
+    }
+
+    function selectPreset(id) {
+      document.querySelectorAll(".controls-bar button").forEach(b => b.classList.remove("active"));
+      document.getElementById("btnCell" + id).classList.add("active");
+
+      if (id === 1) {
+        document.getElementById("sliderV").value = 4.20;
+        document.getElementById("sliderI").value = -0.045;
+        document.getElementById("sliderT").value = 32.0;
+        soc = 98.5;
+      } else if (id === 2) {
+        document.getElementById("sliderV").value = 3.76;
+        document.getElementById("sliderI").value = -0.062;
+        document.getElementById("sliderT").value = 35.0;
+        soc = 64.0;
+      } else if (id === 3) {
+        document.getElementById("sliderV").value = 3.54;
+        document.getElementById("sliderI").value = -0.115;
+        document.getElementById("sliderT").value = 41.0;
+        soc = 38.0;
+      }
+      updateDashboard();
+    }
+
+    function onManualInput() {
+      document.querySelectorAll(".controls-bar button").forEach(b => b.classList.remove("active"));
+      updateDashboard();
+    }
+
+    function toggleChargeMode() {
+      isCharging = !isCharging;
+      const btn = document.getElementById("btnMode");
+      const sliderI = document.getElementById("sliderI");
+      if (isCharging) {
+        btn.textContent = "Charging (TP4056 CC/CV)";
+        sliderI.value = 0.65;
+      } else {
+        btn.textContent = "Discharging (Idle Load)";
+        sliderI.value = -0.055;
+      }
+      updateDashboard();
+    }
+
+    function runDiagnosticScan() {
+      const status = document.getElementById("scanStatus");
+      let step = 0;
+      const stages = [
+        "Sampling INA219 bus...",
+        "Computing shunt impedance...",
+        "Running Ridge weights...",
+        "Inference Complete"
+      ];
+      status.textContent = stages[0];
+      const timer = setInterval(() => {
+        step++;
+        if (step < stages.length) {
+          status.textContent = stages[step];
+          updateDashboard();
+        } else {
+          clearInterval(timer);
+        }
+      }, 1100);
+    }
+
+    function drawChart() {
+      const canvas = document.getElementById("telemetryChart");
+      const ctx = canvas.getContext("2d");
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      // Grid lines
+      ctx.strokeStyle = "#1e293b";
+      ctx.lineWidth = 1;
+      for (let g = 1; g < 4; g++) {
+        const y = (h / 4) * g;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+
+      if (historySoh.length < 2) return;
+
+      // Plot SOH curve
+      ctx.strokeStyle = "#22c55e";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      historySoh.forEach((val, idx) => {
+        const x = (idx / (historySoh.length - 1)) * (w - 24) + 12;
+        const y = h - ((val / 100) * (h - 32) + 16);
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "12px sans-serif";
+      ctx.fillText("SOH Trend (%)", 12, 18);
+    }
+
+    // Seed initial history and update periodically
+    for (let k = 0; k < 12; k++) {
+      historyV.push(4.20);
+      historySoh.push(100.0);
+    }
+    updateDashboard();
+
+    setInterval(() => {
+      const i = parseFloat(document.getElementById("sliderI").value);
+      if (isCharging && soc < 100) {
+        soc = Math.min(100, soc + 0.05);
+      } else if (!isCharging && soc > 0) {
+        soc = Math.max(0, soc - Math.abs(i) * 0.02);
+      }
+      updateDashboard();
+    }, 2500);
+  </script>
+</body>
+</html>
